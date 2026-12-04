@@ -2208,8 +2208,7 @@
 🎉 全班作業皆已全數繳清並完成訂正！`);
       }
 
-      const text = lines.join('
-');
+      const text = lines.join('\n');
       if (navigator.clipboard && navigator.clipboard.writeText) {
         navigator.clipboard.writeText(text).then(() => {
           showToast("已複製催交與訂正清單，可直接貼上通知！📋", "success");
