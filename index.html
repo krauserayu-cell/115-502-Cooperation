@@ -272,6 +272,17 @@
 
             <!-- 🌻 補回學生作業清單渲染容器 -->
             <div id="studentHomeworkListContainer" class="space-y-2"></div>
+
+            <!-- 🏆 學生端：作業全部繳清榮譽榜 -->
+            <div id="studentHomeworkHonorBox" class="mt-4 pt-3.5 border-t border-sky-200/80">
+              <div class="flex items-center justify-between mb-2">
+                <span class="inline-flex items-center gap-1.5 text-[11px] font-black text-amber-900 bg-amber-100 px-2.5 py-0.5 rounded-full border border-amber-300 shadow-2xs">
+                  <i class="fa-solid fa-crown text-amber-500"></i> 作業全繳清榮譽榜
+                </span>
+                <span id="studentHonorCountText" class="text-[11px] font-bold text-sky-800">0 位達標</span>
+              </div>
+              <div id="studentHomeworkHonorList" class="flex flex-wrap gap-1.5 bg-white/80 p-2.5 rounded-2xl border border-sky-100"></div>
+            </div>
           </div>
 
           <!-- 🌻 學生端：定期評量成績單 (由教師後台控制顯示與隱藏) -->
@@ -570,6 +581,61 @@
             <i class="fa-solid fa-plus"></i> 新增班級作業
           </button>
         </div>
+        <!-- 🌻 新增：全班作業狀態總覽看板 (全繳清 / 缺交 / 待訂正) -->
+        <div id="adminHomeworkOverviewBoard" class="bg-white p-5 rounded-3xl shadow-sm border border-slate-200 mb-6">
+          <div class="flex flex-wrap justify-between items-center gap-2 mb-4 pb-3 border-b border-slate-100">
+            <div>
+              <h4 class="text-sm font-black text-slate-800 flex items-center gap-1.5">
+                <i class="fa-solid fa-clipboard-list text-orange-500"></i> 全班作業狀態即時總覽看板
+              </h4>
+              <p class="text-[11px] text-slate-500 mt-0.5">系統自動統計每位學生的所有作業狀況，方便老師一鍵催交或表揚獎勵</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <button type="button" onclick="rewardAllHomeworkCleared(); playSound('coin');" class="bg-amber-500 hover:bg-amber-600 text-white px-3 py-1.5 rounded-xl text-xs font-bold transition shadow-2xs flex items-center gap-1.5">
+                <i class="fa-solid fa-award"></i> 全繳清名單統一加 2 點
+              </button>
+              <button type="button" onclick="copyHomeworkReminderList(); playSound('click');" class="bg-slate-800 hover:bg-slate-700 text-white px-3 py-1.5 rounded-xl text-xs font-bold transition shadow-2xs flex items-center gap-1.5">
+                <i class="fa-solid fa-copy"></i> 複製催交／訂正清單
+              </button>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+            <!-- 綠卡：作業全繳清 -->
+            <div class="bg-emerald-50/70 border border-emerald-200 rounded-2xl p-3.5">
+              <div class="flex items-center justify-between mb-2">
+                <span class="text-xs font-black text-emerald-900 flex items-center gap-1.5">
+                  <i class="fa-solid fa-trophy text-amber-500"></i> 作業全繳清榮譽榜
+                </span>
+                <span id="adminHwClearedCount" class="bg-emerald-600 text-white text-[10px] font-black px-2 py-0.5 rounded-full">0 人</span>
+              </div>
+              <div id="adminHwClearedList" class="flex flex-wrap gap-1.5 max-h-48 overflow-y-auto pr-1"></div>
+            </div>
+
+            <!-- 紅卡：目前缺交作業 -->
+            <div class="bg-rose-50/70 border border-rose-200 rounded-2xl p-3.5">
+              <div class="flex items-center justify-between mb-2">
+                <span class="text-xs font-black text-rose-900 flex items-center gap-1.5">
+                  <i class="fa-solid fa-circle-exclamation text-rose-600"></i> 目前缺交作業名單
+                </span>
+                <span id="adminHwMissingCount" class="bg-rose-600 text-white text-[10px] font-black px-2 py-0.5 rounded-full">0 人</span>
+              </div>
+              <div id="adminHwMissingList" class="space-y-1.5 max-h-48 overflow-y-auto pr-1 text-xs"></div>
+            </div>
+
+            <!-- 黃卡：需要訂正作業 -->
+            <div class="bg-amber-50/70 border border-amber-200 rounded-2xl p-3.5">
+              <div class="flex items-center justify-between mb-2">
+                <span class="text-xs font-black text-amber-900 flex items-center gap-1.5">
+                  <i class="fa-solid fa-triangle-exclamation text-amber-600"></i> 需要訂正作業名單
+                </span>
+                <span id="adminHwReviseCount" class="bg-amber-600 text-white text-[10px] font-black px-2 py-0.5 rounded-full">0 人</span>
+              </div>
+              <div id="adminHwReviseList" class="space-y-1.5 max-h-48 overflow-y-auto pr-1 text-xs"></div>
+            </div>
+          </div>
+        </div>
+
         <div id="adminHomeworkManagerContainer" class="space-y-4"></div>
       </div>
 
@@ -1985,6 +2051,206 @@
       showToast("已刪除該次平時測驗", "info");
     }
 
+    function computeClassHomeworkSummary() {
+      const cleared = [];
+      const missing = [];
+      const revise = [];
+
+      if (!classHomeworks || classHomeworks.length === 0) {
+        return { cleared, missing, revise };
+      }
+
+      const sortedStudents = [...students].sort((a, b) => a.seat - b.seat);
+      sortedStudents.forEach(st => {
+        const rawId = String(st.id || '').trim();
+        const stStatus = studentHomeworkStatus[rawId] || studentHomeworkStatus[rawId.toLowerCase()] || {};
+        const missingItems = [];
+        const reviseItems = [];
+
+        classHomeworks.forEach(hw => {
+          const status = stStatus[hw.id] || 'missing';
+          if (status === 'missing') {
+            missingItems.push(hw.title);
+          } else if (status === 'revise') {
+            reviseItems.push(hw.title);
+          }
+        });
+
+        if (missingItems.length === 0 && reviseItems.length === 0) {
+          cleared.push(st);
+        } else {
+          if (missingItems.length > 0) {
+            missing.push({ student: st, items: missingItems });
+          }
+          if (reviseItems.length > 0) {
+            revise.push({ student: st, items: reviseItems });
+          }
+        }
+      });
+
+      return { cleared, missing, revise };
+    }
+
+    function renderStudentHomeworkHonorRoll(currentStudent) {
+      const honorBox = document.getElementById('studentHomeworkHonorBox');
+      const honorList = document.getElementById('studentHomeworkHonorList');
+      const countText = document.getElementById('studentHonorCountText');
+      if (!honorBox || !honorList) return;
+
+      if (!classHomeworks || classHomeworks.length === 0) {
+        honorBox.classList.add('hidden');
+        return;
+      }
+
+      honorBox.classList.remove('hidden');
+      const { cleared } = computeClassHomeworkSummary();
+
+      if (countText) {
+        countText.textContent = `${cleared.length} / ${students.length} 位達標`;
+      }
+
+      honorList.innerHTML = '';
+      if (cleared.length === 0) {
+        honorList.innerHTML = `<span class="text-[11px] text-slate-400 py-1 px-1">目前尚未有人全部繳清，快來搶當第一位榮譽榜主角吧！🚀</span>`;
+        return;
+      }
+
+      cleared.forEach(st => {
+        const isMe = currentStudent && String(st.id).toLowerCase() === String(currentStudent.id).toLowerCase();
+        const badge = document.createElement('span');
+        badge.className = isMe
+          ? "inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-black bg-gradient-to-r from-amber-400 to-orange-400 text-white shadow-xs ring-2 ring-amber-200"
+          : "inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200";
+        badge.innerHTML = `${isMe ? '🌟' : '🏅'} ${String(st.seat).padStart(2, '0')} ${st.name}${isMe ? ' (我)' : ''}`;
+        honorList.appendChild(badge);
+      });
+    }
+
+    function renderAdminHomeworkOverview() {
+      const clearedEl = document.getElementById('adminHwClearedList');
+      const missingEl = document.getElementById('adminHwMissingList');
+      const reviseEl = document.getElementById('adminHwReviseList');
+      const clearedCnt = document.getElementById('adminHwClearedCount');
+      const missingCnt = document.getElementById('adminHwMissingCount');
+      const reviseCnt = document.getElementById('adminHwReviseCount');
+      if (!clearedEl || !missingEl || !reviseEl) return;
+
+      const { cleared, missing, revise } = computeClassHomeworkSummary();
+
+      if (clearedCnt) clearedCnt.textContent = `${cleared.length} 人`;
+      if (missingCnt) missingCnt.textContent = `${missing.length} 人`;
+      if (reviseCnt) reviseCnt.textContent = `${revise.length} 人`;
+
+      clearedEl.innerHTML = '';
+      if (cleared.length === 0) {
+        clearedEl.innerHTML = `<span class="text-xs text-slate-400 py-2">目前尚無全繳清學生</span>`;
+      } else {
+        cleared.forEach(st => {
+          const span = document.createElement('span');
+          span.className = "inline-flex items-center gap-1 bg-white text-emerald-800 border border-emerald-200 px-2.5 py-1 rounded-full text-xs font-bold shadow-2xs";
+          span.innerHTML = `🏅 #${String(st.seat).padStart(2, '0')} ${st.name}`;
+          clearedEl.appendChild(span);
+        });
+      }
+
+      missingEl.innerHTML = '';
+      if (missing.length === 0) {
+        missingEl.innerHTML = `<div class="text-xs text-emerald-700 font-bold py-2">🎉 太棒了！全班都沒有缺交作業！</div>`;
+      } else {
+        missing.forEach(entry => {
+          const div = document.createElement('div');
+          div.className = "bg-white p-2 rounded-xl border border-rose-200/80 shadow-2xs";
+          div.innerHTML = `
+            <div class="font-black text-slate-800">#${String(entry.student.seat).padStart(2, '0')} ${entry.student.name}</div>
+            <div class="text-[11px] text-rose-700 font-medium mt-0.5">缺交：${entry.items.join('、')}</div>
+          `;
+          missingEl.appendChild(div);
+        });
+      }
+
+      reviseEl.innerHTML = '';
+      if (revise.length === 0) {
+        reviseEl.innerHTML = `<div class="text-xs text-emerald-700 font-bold py-2">✨ 目前沒有待訂正的作業！</div>`;
+      } else {
+        revise.forEach(entry => {
+          const div = document.createElement('div');
+          div.className = "bg-white p-2 rounded-xl border border-amber-200/80 shadow-2xs";
+          div.innerHTML = `
+            <div class="font-black text-slate-800">#${String(entry.student.seat).padStart(2, '0')} ${entry.student.name}</div>
+            <div class="text-[11px] text-amber-800 font-medium mt-0.5">訂正：${entry.items.join('、')}</div>
+          `;
+          reviseEl.appendChild(div);
+        });
+      }
+    }
+
+    function copyHomeworkReminderList() {
+      const { missing, revise } = computeClassHomeworkSummary();
+      const today = new Date().toLocaleDateString('zh-TW');
+      let lines = [`🌻 向日葵班班 · 作業提醒清單 (${today})`];
+
+      if (missing.length > 0) {
+        lines.push(`
+🚨 【尚未繳交名單】`);
+        missing.forEach(e => {
+          lines.push(`・${String(e.student.seat).padStart(2, '0')}號 ${e.student.name}：${e.items.join('、')}`);
+        });
+      }
+      if (revise.length > 0) {
+        lines.push(`
+⚠️ 【需要訂正名單】`);
+        revise.forEach(e => {
+          lines.push(`・${String(e.student.seat).padStart(2, '0')}號 ${e.student.name}：${e.items.join('、')}`);
+        });
+      }
+      if (missing.length === 0 && revise.length === 0) {
+        lines.push(`
+🎉 全班作業皆已全數繳清並完成訂正！`);
+      }
+
+      const text = lines.join('
+');
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(() => {
+          showToast("已複製催交與訂正清單，可直接貼上通知！📋", "success");
+        }).catch(() => fallbackCopyText(text));
+      } else {
+        fallbackCopyText(text);
+      }
+    }
+
+    function fallbackCopyText(text) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand('copy');
+        showToast("已複製催交與訂正清單！📋", "success");
+      } catch (e) {
+        showToast("複製失敗，請手動選取", "error");
+      }
+      document.body.removeChild(ta);
+    }
+
+    function rewardAllHomeworkCleared() {
+      const { cleared } = computeClassHomeworkSummary();
+      if (cleared.length === 0) {
+        return showToast("目前尚無作業全繳清的學生喔！", "info");
+      }
+      triggerConfetti();
+      const timeStr = new Date().toLocaleString('zh-TW', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
+      cleared.forEach(st => {
+        st.points += 2;
+        if (!st.history) st.history = [];
+        st.history.push({ time: timeStr, reason: "[榮譽榜] 作業全數繳清獎勵", delta: 2 });
+        sendDataToGoogleSheets({ action: 'updatePoints', id: st.id, seat: st.seat, points: st.points, reason: "[榮譽榜] 作業全數繳清獎勵", delta: 2 });
+      });
+      saveSystemData();
+      refreshAllViews();
+      showToast(`🎉 已為 ${cleared.length} 位作業全繳清的同學各加 2 點！`, "success");
+    }
+
     function renderStudentHomeworkList(student) {
       const container = document.getElementById('studentHomeworkListContainer');
       const summaryEl = document.getElementById('studentHomeworkSummary');
@@ -1994,6 +2260,7 @@
       if (!classHomeworks || classHomeworks.length === 0) {
         if (summaryEl) summaryEl.textContent = "目前無指定作業";
         container.innerHTML = `<div class="text-xs text-slate-400 py-3 text-center">目前沒有需要繳交的作業項目！🎉</div>`;
+        renderStudentHomeworkHonorRoll(student);
         return;
       }
 
@@ -2035,9 +2302,11 @@
         `;
         container.appendChild(div);
       });
+      renderStudentHomeworkHonorRoll(student);
     }
 
     function renderAdminHomeworkManager() {
+      renderAdminHomeworkOverview();
       const container = document.getElementById('adminHomeworkManagerContainer');
       const badge = document.getElementById('homeworkCountBadge');
       if (badge) badge.textContent = classHomeworks.length;
