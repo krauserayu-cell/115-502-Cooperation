@@ -2929,7 +2929,7 @@
 
       try {
         const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), 12000);
+        const timeoutId = setTimeout(() => controller.abort(), 30000); // 延長至 30 秒，避免初次掃描多層相簿逾時
         const sep = GAS_API_URL.includes('?') ? '&' : '?';
         const res = await fetch(`${GAS_API_URL}${sep}_t=${Date.now()}`, {
           method: 'GET',
